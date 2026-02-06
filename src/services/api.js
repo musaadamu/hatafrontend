@@ -13,7 +13,7 @@ const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 600000,  // 10 minutes - for CPU-based explainability (LIME)
+  timeout: 0,  // No timeout - allow unlimited processing time for CPU-based explainability
 });
 
 // Request interceptor - add auth token
@@ -51,8 +51,8 @@ export const authAPI = {
 
 // Prediction API
 export const predictionAPI = {
-  predict: (data) => api.post('/api/predictions/predict', data),
-  getHistory: (page = 1, limit = 20) => 
+  predict: (data, signal) => api.post('/api/predictions/predict', data, { signal }),
+  getHistory: (page = 1, limit = 20) =>
     api.get(`/api/predictions/history?page=${page}&limit=${limit}`),
   getById: (id) => api.get(`/api/predictions/${id}`),
 };

@@ -40,7 +40,9 @@ export default function BiasChart({ biasScore }) {
           <p className="text-sm">
             <span className="font-semibold">Bias Level:</span>{' '}
             <span className={getBiasLevel(biasScore.overallBias).color}>
-              {biasScore.biasLevel.replace('_', ' ').toUpperCase()}
+              {typeof biasScore.biasLevel === 'string'
+                ? biasScore.biasLevel.replace('_', ' ').toUpperCase()
+                : String(biasScore.biasLevel || '').toUpperCase()}
             </span>
           </p>
         </div>

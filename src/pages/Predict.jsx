@@ -1,16 +1,19 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { predictionAPI } from '../services/api';
 import toast from 'react-hot-toast';
 import LanguageSelector from '../components/LanguageSelector';
 import TextInput from '../components/TextInput';
 import PredictionResults from '../components/PredictionResults';
-import { Loader2, BarChart3 } from 'lucide-react';
+import AnalysisProgress from '../components/AnalysisProgress';
+import { BarChart3, Loader2 } from 'lucide-react';
 
 export default function Predict() {
   const [text, setText] = useState('');
   const [language, setLanguage] = useState('ha');
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState(null);
+  const [analysisStartTime, setAnalysisStartTime] = useState(null);
+  const abortControllerRef = useRef(null);
 
   const handlePredict = async () => {
     if (!text.trim()) {
@@ -18,20 +21,70 @@ export default function Predict() {
       return;
     }
 
+    // Create new abort controller for this request
+    abortControllerRef.current = new AbortController();
+
     setLoading(true);
+    setAnalysisStartTime(Date.now());
     try {
-      const response = await predictionAPI.predict({ text, language });
-      setResults(response.data);
-      toast.success('Prediction completed!');
+      console.log('Starting prediction for language:', language);
+      const response = await predictionAPI.predict(
+        { text, language },
+        abortControllerRef.current.signal
+      );
+
+      console.log('Raw API Response Object:', response);
+
+      // Handle different response structures gracefully
+      let resultData = null;
+      if (response && response.data && typeof response.data === 'object') {
+        resultData = response.data;
+      } else if (response && response.prediction) {
+        resultData = response;
+      } else if (response && response.success && response.data) {
+        resultData = response.data;
+      }
+
+      console.log('Extracted Result Data:', resultData);
+
+      if (resultData && resultData.prediction) {
+        const finalResults = { ...resultData, inputText: text };
+        console.log('Setting Results state to:', finalResults);
+        setResults(finalResults);
+        toast.success('Prediction completed!');
+      } else {
+        console.error('Invalid response structure - missing prediction field:', response);
+        toast.error('Received invalid data from server');
+        // Still set results if we have anything to help debug
+        if (response) setResults({ _debug: response, inputText: text });
+      }
     } catch (error) {
-      toast.error(error.error || 'Prediction failed');
-      console.error('Prediction error:', error);
+      if (error.name === 'CanceledError' || error.message?.includes('cancel')) {
+        toast.error('Analysis stopped by user');
+      } else {
+        console.error('Prediction error details:', error);
+        const errorMessage = typeof error === 'string' ? error : (error.error || error.message || 'Prediction failed');
+        toast.error(errorMessage);
+        // Show the error in the results area for better debugging
+        setResults({ _error: error, inputText: text });
+      }
     } finally {
+      console.log('Prediction process finished (finally)');
       setLoading(false);
+      setAnalysisStartTime(null);
+      abortControllerRef.current = null;
+    }
+  };
+
+  const handleStop = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      toast.success('Stopping analysis...');
     }
   };
 
   const handleClear = () => {
+    console.log('Clearing results');
     setText('');
     setResults(null);
   };
@@ -52,7 +105,7 @@ export default function Predict() {
         <div className="space-y-6">
           <div className="card">
             <h2 className="text-xl font-semibold mb-4">Input</h2>
-            
+
             <LanguageSelector
               value={language}
               onChange={setLanguage}
@@ -73,13 +126,13 @@ export default function Predict() {
                 {loading ? (
                   <>
                     <Loader2 className="animate-spin" size={20} />
-                    <span>Analyzing...</span>
+                    <span>Analyzing with AI explainability...</span>
                   </>
                 ) : (
                   <span>Analyze Text</span>
                 )}
               </button>
-              
+
               <button
                 onClick={handleClear}
                 className="btn-secondary"
@@ -113,7 +166,13 @@ export default function Predict() {
 
         {/* Results Section */}
         <div>
-          {results ? (
+          {loading && analysisStartTime ? (
+            <AnalysisProgress
+              startTime={analysisStartTime}
+              onStop={handleStop}
+              textLength={text.length}
+            />
+          ) : results ? (
             <PredictionResults results={results} />
           ) : (
             <div className="card h-full flex items-center justify-center">
