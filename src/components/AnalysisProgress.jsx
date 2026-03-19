@@ -19,8 +19,8 @@ export default function AnalysisProgress({ startTime, onStop, textLength = 0 }) 
   // Total time = estimatedTokens * 12 seconds per token
 
   const estimatedTokens = Math.max(Math.ceil(textLength / 4.5), 10); // Minimum 10 tokens
-  const secondsPerToken = 12; // Based on actual 24-minute prediction
-  const baseTime = 15; // Model loading, tokenization, bias detection
+  const secondsPerToken = 1.2; // Optimized: 100 LIME samples (10x faster)
+  const baseTime = 10; // Model loading, tokenization, bias detection
   const estimatedTotalTime = baseTime + (estimatedTokens * secondsPerToken);
 
   // Analysis stages with realistic durations based on actual performance
